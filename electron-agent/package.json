@@ -1,0 +1,30 @@
+{
+  "name": "project-x-agent",
+  "version": "1.0.0",
+  "description": "Project X Stealth Monitoring Agent",
+  "main": "src/main.js",
+  "scripts": {
+    "dev": "electron .",
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "dependencies": {
+    "active-win": "^8.2.1",
+    "electron-store": "^8.2.0",
+    "form-data": "^4.0.2",
+    "node-fetch": "^3.3.2",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.projectx.agent",
+    "productName": "Project X Agent",
+    "directories": { "output": "dist" },
+    "win": { "target": "nsis", "icon": "assets/icon.ico" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  }
+}

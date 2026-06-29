@@ -1,0 +1,24 @@
+{
+  "name": "project-x",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Project X — Futuristic stealth time tracker with live monitoring",
+  "workspaces": [
+    "server",
+    "client",
+    "electron-agent"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "dev:agent": "npm run dev -w electron-agent",
+    "build": "npm run build -w client && npm run build -w server",
+    "db:push": "npm run db:push -w server",
+    "db:seed": "npm run db:seed -w server",
+    "db:reset": "npm run db:reset -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

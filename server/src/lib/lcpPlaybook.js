@@ -1,0 +1,113 @@
+/** In-app automation playbook — also returned by GET /api/lcp/integrations/playbook */
+
+export const LCP_AUTOMATION_PLAYBOOK = {
+  overview: {
+    title: 'LCP automation stack',
+    summary: 'GHL captures leads → LCP onboardings → Stripe bills → Support handles issues. Use the tools below in this order.',
+    tools: [
+      { id: 'ghl', name: 'GoHighLevel', role: 'CRM, funnels, workflows, sub-accounts' },
+      { id: 'lcp', name: 'LUNS LCP', role: 'Internal ops, onboarding checklist, MRR, support' },
+      { id: 'stripe', name: 'Stripe', role: 'Recurring billing, payment failures' },
+      { id: 'notion', name: 'Notion (optional)', role: 'Knowledge base source for support' },
+    ],
+  },
+  automations: [
+    {
+      id: 'ghl-new-client',
+      title: 'GHL → LCP: New client intake',
+      trigger: 'GHL Workflow — Contact Created OR Opportunity Status = Won',
+      action: 'Webhook POST to LCP GHL URL',
+      steps: [
+        'In GHL: Automation → Create Workflow',
+        'Trigger: Contact Created (or Custom: tag added "new-lcp-client")',
+        'Action: Webhook → POST your LCP GHL webhook URL',
+        'Custom header: x-ghl-webhook-secret = same value as GHL_WEBHOOK_SECRET in server .env',
+        'Body: send contact id, email, phone, company_name, tags (include package tag e.g. "GHL Pro")',
+        'Result: LCP creates client + 4 onboarding steps automatically',
+      ],
+      recommended: true,
+    },
+    {
+      id: 'ghl-cancel',
+      title: 'GHL → LCP: Client cancellation',
+      trigger: 'GHL Workflow — Tag "cancelled" OR subscription cancelled in GHL',
+      action: 'Webhook with event type containing "cancel"',
+      steps: [
+        'Same webhook URL as intake',
+        'Include contact id or email',
+        'Set type/event field to "contact.cancelled"',
+        'Result: LCP marks client cancelled + ends subscription',
+      ],
+    },
+    {
+      id: 'stripe-billing',
+      title: 'Stripe → LCP: Subscription billing',
+      trigger: 'Stripe Dashboard → Webhooks',
+      action: 'POST to LCP Stripe webhook URL',
+      steps: [
+        'Stripe Dashboard → Developers → Webhooks → Add endpoint',
+        'URL: your LCP Stripe webhook URL (see Integrations tab)',
+        'Events: checkout.session.completed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.payment_failed',
+        'Copy signing secret → STRIPE_WEBHOOK_SECRET in server .env',
+        'On Checkout: pass metadata lcpClientId if client already exists in LCP',
+        'Map Price IDs in .env: STRIPE_PRICE_GHL_PRO, STRIPE_PRICE_GHL_STARTER, etc.',
+        'Result: MRR syncs from Stripe; payment failures create support tickets',
+      ],
+      recommended: true,
+    },
+    {
+      id: 'lcp-onboarding-complete',
+      title: 'LCP internal: Onboarding complete',
+      trigger: 'All 4 ops steps marked complete',
+      action: 'Automatic (no setup required)',
+      steps: [
+        'Client status → Active',
+        'Subscription auto-created using package MRR defaults',
+        'Audit log records auto_active + auto_subscription',
+      ],
+      recommended: true,
+    },
+    {
+      id: 'stripe-checkout-new',
+      title: 'Stripe Checkout → LCP: New paying client',
+      trigger: 'checkout.session.completed',
+      action: 'Automatic via Stripe webhook',
+      steps: [
+        'Create Stripe Checkout with customer_email + metadata (companyName, packageName)',
+        'If email matches existing LCP client, links Stripe customer',
+        'If new, creates LCP client in onboarding',
+      ],
+    },
+    {
+      id: 'notion-kb',
+      title: 'Notion → LCP: Knowledge base (optional)',
+      trigger: 'Manual sync or scheduled job (future)',
+      action: 'NOTION_API_TOKEN + NOTION_KB_DATABASE_ID in .env',
+      steps: [
+        'Create Notion integration at notion.so/my-integrations',
+        'Share KB database with integration',
+        'Add NOTION_API_TOKEN and NOTION_KB_DATABASE_ID to server .env',
+        'Use Support → Sync Notion links (manual articles today; API sync Phase 3)',
+      ],
+    },
+  ],
+  envChecklist: [
+    { key: 'API_PUBLIC_URL', required: true, example: 'https://api.yourdomain.com' },
+    { key: 'GHL_WEBHOOK_SECRET', required: true, example: 'long-random-string' },
+    { key: 'STRIPE_SECRET_KEY', required: false, example: 'sk_live_...' },
+    { key: 'STRIPE_WEBHOOK_SECRET', required: false, example: 'whsec_...' },
+    { key: 'STRIPE_PUBLISHABLE_KEY', required: false, example: 'pk_live_...' },
+    { key: 'STRIPE_PRICE_GHL_PRO', required: false, example: 'price_...' },
+    { key: 'GHL_API_KEY', required: false, example: 'For future two-way sync' },
+    { key: 'NOTION_API_TOKEN', required: false, example: 'secret_...' },
+  ],
+  deploySteps: [
+    'Deploy LUNS API to Render/Railway/Fly with PostgreSQL',
+    'Set all env vars from checklist on hosting dashboard',
+    'Run prisma db push or migrate on production database',
+    'Deploy client (Vite build) to Netlify/Vercel — set API URL',
+    'Register webhook URLs in GHL and Stripe with production API_PUBLIC_URL',
+    'Send test webhook from GHL workflow and Stripe CLI',
+    'Train team: Operations daily, Financials weekly, Support queue daily',
+  ],
+};

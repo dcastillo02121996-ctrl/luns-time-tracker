@@ -1,0 +1,570 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Local dev: set DATABASE_URL=file:./dev.db and use provider = "sqlite"
+// Production (Render + Neon): use provider = "postgresql" — see VERCEL-DEPLOY.md
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  password     String
+  name         String
+  jobTitle     String?
+  role         String   @default("employee")
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  managerId    String?
+  timezone     String   @default("UTC")
+  createdAt    DateTime @default(now())
+
+  timeEntries            TimeEntry[]
+  monitoringSettings     MonitoringSettings?
+  activityIntervals      ActivityInterval[]
+  appUsage               AppUsage[]
+  websiteUsage           WebsiteUsage[]
+  idlePeriods            IdlePeriod[]
+  deviceInfo             DeviceInfo[]
+  dailyActivitySummaries DailyActivitySummary[]
+  syncQueue              SyncQueue[]
+  screenshots            Screenshot[]
+  assignedTasks          Task[]              @relation("TaskAssignee")
+  taskWorkLogs           TaskWorkLog[]
+  taskSubItems           TaskSubItem[]
+  taskActivities         TaskActivity[]
+  projectAssignments     ProjectAssignment[]
+  leaveRequests          LeaveRequest[]
+  manualTimeEntries      ManualTimeEntry[]
+  timeAdjustments        TimeAdjustment[]
+  notifications          Notification[]
+  lcpClientsAssigned     LcpClient[]         @relation("LcpAssignee")
+  lcpAuditLogs           LcpAuditLog[]
+  lcpTicketsAssigned     LcpSupportTicket[]  @relation("LcpTicketAssignee")
+  passwordResetTokens    PasswordResetToken[]
+  integrationConnections LcpIntegrationConnection[] @relation("IntegrationConnectedBy")
+  integrationAuditLogs   LcpIntegrationAuditLog[]
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Department {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  users     User[]
+}
+
+model TimeEntry {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  clockIn        DateTime
+  clockOut       DateTime?
+  status         String    @default("working")
+  statusStartedAt DateTime?
+  pauseStartedAt DateTime?
+  breakStartedAt DateTime?
+  totalWorkSec   Int       @default(0)
+  totalPauseSec  Int       @default(0)
+  totalBreakSec  Int       @default(0)
+  totalMeetingSec Int      @default(0)
+  totalLunchSec  Int       @default(0)
+  totalAwaySec   Int       @default(0)
+  projectId      String?
+  project        Project?  @relation(fields: [projectId], references: [id])
+  taskId         String?
+  task           Task?     @relation(fields: [taskId], references: [id])
+  note           String?
+  createdAt      DateTime  @default(now())
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  budgetHours Float    @default(0)
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  tasks       Task[]
+  assignments ProjectAssignment[]
+  timeEntries TimeEntry[]
+}
+
+model Task {
+  id               String   @id @default(uuid())
+  projectId        String
+  project          Project  @relation(fields: [projectId], references: [id])
+  title            String
+  assigneeId       String?
+  assignee         User?    @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  status           String   @default("open")
+  acceptanceStatus String   @default("pending")
+  acceptedAt       DateTime?
+  workStatus       String   @default("pending")
+  estimatedHours   Float    @default(0)
+  completedAt      DateTime?
+  createdAt        DateTime @default(now())
+  timeEntries      TimeEntry[]
+  workLogs         TaskWorkLog[]
+  subItems         TaskSubItem[]
+  activities       TaskActivity[]
+}
+
+model TaskSubItem {
+  id          String    @id @default(uuid())
+  taskId      String
+  task        Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  title       String
+  description String?
+  stage       String    @default("initial")
+  source      String    @default("self")
+  createdAt   DateTime  @default(now())
+  ongoingAt   DateTime?
+  completedAt DateTime?
+  notes       TaskSubNote[]
+}
+
+model TaskSubNote {
+  id        String      @id @default(uuid())
+  subItemId String
+  subItem   TaskSubItem @relation(fields: [subItemId], references: [id], onDelete: Cascade)
+  userId    String
+  body      String
+  createdAt DateTime    @default(now())
+}
+
+model TaskActivity {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  subItemId String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+}
+
+model TaskWorkLog {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  workDate  DateTime
+  hours     Float
+  status    String   @default("ongoing")
+  note      String?
+  createdAt DateTime @default(now())
+}
+
+model ProjectAssignment {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([projectId, userId])
+}
+
+model LeaveRequest {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  startDate DateTime
+  endDate   DateTime
+  status    String   @default("pending")
+  reason    String?
+  createdAt DateTime @default(now())
+}
+
+model ManualTimeEntry {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  date       DateTime
+  hours      Float
+  description String?
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+}
+
+model TimeAdjustment {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  timeEntryId  String?
+  date         DateTime
+  requestedIn  DateTime?
+  requestedOut DateTime?
+  reason       String?
+  status       String    @default("pending") // pending | approved | rejected
+  origin       String    @default("employee") // employee | admin
+  reviewedById String?
+  reviewedAt   DateTime?
+  reviewNote   String?
+  createdAt    DateTime  @default(now())
+}
+
+model PayrollPeriod {
+  id        String   @id @default(uuid())
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  status    String   @default("open")
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+}
+
+model MonitoringSettings {
+  id                    String  @id @default(uuid())
+  userId                String? @unique
+  user                  User?   @relation(fields: [userId], references: [id])
+  isGlobal              Boolean @default(false)
+  screenshotIntervalMin Int     @default(3)
+  activityIntervalMin   Int     @default(10)
+  idleThresholdMin      Int     @default(5)
+  trackApps             Boolean @default(true)
+  trackWebsites         Boolean @default(true)
+  trackScreenshots      Boolean @default(true)
+  trackActivity         Boolean @default(true)
+  randomScreenshots     Boolean @default(false)
+  screenshotRetentionDays Int   @default(90)
+  updatedAt             DateTime @updatedAt
+}
+
+model ActivityInterval {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  syncId       String   @unique
+  startTime    DateTime
+  endTime      DateTime
+  activityPct  Float
+  mouseEvents  Int      @default(0)
+  keyEvents    Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model AppUsage {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  syncId      String   @unique
+  appName     String
+  windowTitle String
+  startTime   DateTime
+  endTime     DateTime?
+  durationSec Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model WebsiteUsage {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  syncId      String   @unique
+  domain      String
+  pageTitle   String?
+  startTime   DateTime
+  endTime     DateTime?
+  durationSec Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model IdlePeriod {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  syncId    String   @unique
+  startTime DateTime
+  endTime   DateTime?
+  createdAt DateTime @default(now())
+}
+
+model DeviceInfo {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  deviceId     String
+  osName       String
+  osVersion    String
+  hostname     String
+  agentVersion String
+  lastSeen     DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, deviceId])
+}
+
+model DailyActivitySummary {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  date            DateTime
+  totalActiveMin  Int      @default(0)
+  totalIdleMin    Int      @default(0)
+  avgActivityPct  Float    @default(0)
+  screenshotCount Int      @default(0)
+  topApp          String?
+  topDomain       String?
+  createdAt       DateTime @default(now())
+
+  @@unique([userId, date])
+}
+
+model SyncQueue {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  syncId    String   @unique
+  type      String
+  payload   String
+  fileHash  String?
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+  syncedAt  DateTime?
+}
+
+model Screenshot {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  syncId     String   @unique
+  fileHash   String
+  data       Bytes
+  capturedAt DateTime
+  createdAt  DateTime @default(now())
+}
+
+// ─── LCP Business Operations (Phase 1: Operations & Setup) ─────────────────
+
+model LcpClient {
+  id           String    @id @default(uuid())
+  companyName  String
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+  packageName  String?
+  signupDate   DateTime?
+  status       String    @default("onboarding") // lead | onboarding | active | paused | cancelled
+  assignedToId String?
+  assignedTo   User?     @relation("LcpAssignee", fields: [assignedToId], references: [id])
+  notes        String?
+  ghlContactId String?   @unique
+  ghlLocationId String?
+  stripeCustomerId String? @unique
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  onboardingSteps LcpOnboardingStep[]
+  auditLogs       LcpAuditLog[]
+  subscription    LcpSubscription?
+  commissions     LcpCommission[]
+  supportTickets  LcpSupportTicket[]
+}
+
+model LcpOnboardingStep {
+  id          String    @id @default(uuid())
+  clientId    String
+  client      LcpClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  stepType    String    // sendblue | a2p | ai | dialer
+  status      String    @default("pending") // pending | submitted | in_progress | complete | blocked
+  submittedAt DateTime?
+  checkDueAt  DateTime?
+  completedAt DateTime?
+  platformRef String?
+  notes       String?
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([clientId, stepType])
+}
+
+model LcpAuditLog {
+  id        String    @id @default(uuid())
+  clientId  String
+  client    LcpClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id])
+  action    String
+  detail    String?
+  createdAt DateTime  @default(now())
+}
+
+// ─── LCP Phase 2: Financials & Metrics ─────────────────────────────────────
+
+model LcpAffiliate {
+  id                String   @id @default(uuid())
+  name              String
+  email             String?
+  commissionPercent Float    @default(10)
+  status            String   @default("active") // active | inactive
+  notes             String?
+  createdAt         DateTime @default(now())
+
+  subscriptions LcpSubscription[]
+  commissions   LcpCommission[]
+}
+
+model LcpSubscription {
+  id             String        @id @default(uuid())
+  clientId       String        @unique
+  client         LcpClient     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  monthlyRevenue Float         @default(0)
+  setupFee       Float         @default(0)
+  affiliateId    String?
+  affiliate      LcpAffiliate? @relation(fields: [affiliateId], references: [id])
+  startedAt      DateTime      @default(now())
+  cancelledAt    DateTime?
+  cancelReason     String?
+  notes          String?
+  billingSource  String    @default("manual") // manual | ghl | stripe
+  billingStatus  String    @default("active") // active | past_due | cancelled | trialing
+  stripeSubscriptionId String? @unique
+  stripePriceId        String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model LcpCommission {
+  id          String       @id @default(uuid())
+  affiliateId String
+  affiliate   LcpAffiliate @relation(fields: [affiliateId], references: [id])
+  clientId    String
+  client      LcpClient    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  amount      Float
+  periodMonth String // YYYY-MM
+  status      String   @default("pending") // pending | paid
+  paidAt      DateTime?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@unique([affiliateId, clientId, periodMonth])
+}
+
+// ─── LCP Phase 2: Support & Resources ──────────────────────────────────────
+
+model LcpSupportTicket {
+  id           String     @id @default(uuid())
+  clientId     String?
+  client       LcpClient? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  title        String
+  description  String?
+  priority     String     @default("normal") // low | normal | high | urgent
+  status       String     @default("open") // open | in_progress | waiting | resolved | closed
+  category     String     @default("technical") // billing | onboarding | technical | ai_responder | other
+  source       String     @default("manual")
+  aiHandled    Boolean    @default(false)
+  aiDraft      String?
+  aiDraftStatus String    @default("none") // none | pending | approved | rejected
+  aiReply      String?
+  aiDraftAt    DateTime?
+  aiAutoReplied Boolean   @default(false)
+  aiEscalated  Boolean   @default(false)
+  aiSentAt     DateTime?
+  aiSentChannel String?   // sms | email
+  aiSentError  String?
+  assignedToId String?
+  assignedTo   User?      @relation("LcpTicketAssignee", fields: [assignedToId], references: [id])
+  resolvedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+model LcpKbArticle {
+  id          String    @id @default(uuid())
+  title       String
+  category    String    @default("general")
+  content     String?
+  externalUrl String?
+  notionPageId String?  @unique
+  source      String    @default("manual") // manual | notion
+  syncedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model LcpWebhookEvent {
+  id        String   @id @default(uuid())
+  provider  String   // ghl | stripe
+  eventType String?
+  clientId  String?
+  payload   String?
+  status    String   @default("processed") // processed | failed | ignored
+  detail    String?
+  createdAt DateTime @default(now())
+}
+
+// ─── LCP OAuth integrations (GHL + Stripe Connect) ─────────────────────────
+
+model LcpIntegrationConnection {
+  id                  String    @id @default(uuid())
+  provider            String    @unique // stripe | ghl
+  status              String    @default("connected") // connected | disconnected | error
+  accessTokenEnc      String?
+  refreshTokenEnc     String?
+  expiresAt           DateTime?
+  scope               String?
+  externalAccountId   String?
+  externalAccountName String?
+  metadata            String?
+  connectedByUserId   String?
+  connectedBy         User?     @relation("IntegrationConnectedBy", fields: [connectedByUserId], references: [id])
+  lastSyncAt          DateTime?
+  lastError           String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model LcpOAuthState {
+  id        String   @id @default(uuid())
+  state     String   @unique
+  provider  String
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model LcpIntegrationAuditLog {
+  id        String   @id @default(uuid())
+  provider  String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+}
